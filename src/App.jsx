@@ -224,14 +224,24 @@ const App = () => {
   }, [user]);
 
   // 2. Sync Dynamic Data
+  // 2. Sync Dynamic Data
   useEffect(() => {
     if (!user) return;
     const basePath = `artifacts/${appId}/public/data`;
 
     let startDateStr = selectedDate;
+    
     if (userRole === 'admin') {
-       startDateStr = reportRange.start < selectedDate ? reportRange.start : selectedDate;
+      if (activeTab === 'dismissal' || activeTab === 'stats') {
+         startDateStr = reportRange.start;
+      } else if (activeTab === 'admin_updates') {
+         startDateStr = absenceWeekStart < selectedDate ? absenceWeekStart : selectedDate;
+      } else {
+         startDateStr = selectedDate;
+      }
     }
+
+    console.log("מנסה למשוך נתונים החל מתאריך:", startDateStr);
 
     const qLogs = query(collection(db, basePath, 'logs'), where('date', '>=', startDateStr));
     const qUpdates = query(collection(db, basePath, 'updates'), where('date', '>=', startDateStr));
@@ -239,14 +249,29 @@ const App = () => {
     const qShabbat = query(collection(db, basePath, 'shabbat_approvals'), where('date', '>=', startDateStr));
 
     const unsubs = [
-      onSnapshot(qLogs, (snap) => setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })))),
-      onSnapshot(qUpdates, (snap) => setDailyUpdates(snap.docs.map(d => ({ id: d.id, ...d.data() })))),
-      onSnapshot(qReports, (snap) => setDailyReports(snap.docs.map(d => ({ id: d.id, ...d.data() })))),
-      onSnapshot(qShabbat, (snap) => setShabbatApprovals(snap.docs.map(d => ({ id: d.id, ...d.data() }))))
+      onSnapshot(qLogs, 
+        (snap) => {
+          console.log("הצלחה! נמשכו רשומות נוכחות (logs):", snap.docs.length);
+          setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        },
+        (error) => console.error("שגיאה במשיכת logs מ-Firebase:", error)
+      ),
+      onSnapshot(qUpdates, 
+        (snap) => setDailyUpdates(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        (error) => console.error("שגיאה במשיכת updates:", error)
+      ),
+      onSnapshot(qReports, 
+        (snap) => setDailyReports(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        (error) => console.error("שגיאה במשיכת reports:", error)
+      ),
+      onSnapshot(qShabbat, 
+        (snap) => setShabbatApprovals(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        (error) => console.error("שגיאה במשיכת shabbat:", error)
+      )
     ];
+    
     return () => unsubs.forEach(fn => fn());
-  }, [user, userRole, selectedDate, reportRange.start]);
-
+  }, [user, userRole, selectedDate, reportRange.start, activeTab, absenceWeekStart]);
   // --- תיקון תקיעות בבחירת מקצוע: איחוד הלוגיקה ל-useEffect יחיד ויעיל ---
   const availableSubjects = useMemo(() => {
     if (userRole === 'admin') return subjects;
